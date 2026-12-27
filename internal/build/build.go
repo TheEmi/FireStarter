@@ -615,7 +615,10 @@ func writeInit(root string, ic imageConfig, agent bool) error {
 	b.WriteString("mount -t tmpfs tmpfs /run 2>/dev/null\n")
 	// Environment and secrets come from FireStarter's read-only env drive
 	// (export lines), not the kernel command line.
-	b.WriteString(`if [ -n "$FIRESTARTER_ENV" ] && [ -b "/dev/$FIRESTARTER_ENV" ]; then
+	// The shell gives itself a default PATH, so whether the app's environment
+	// set PATH is told by comparing with the value before the env drive.
+	b.WriteString(`fs_shell_path="$PATH"
+if [ -n "$FIRESTARTER_ENV" ] && [ -b "/dev/$FIRESTARTER_ENV" ]; then
   . "/dev/$FIRESTARTER_ENV"
 fi
 `)
@@ -649,12 +652,18 @@ if [ -n "$FIRESTARTER_VOLUMES" ]; then
   done
 fi
 `)
-	if !hasEnv(ic.Env, "PATH") {
-		b.WriteString(`export PATH="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"` + "\n")
+	imagePath := "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+	for _, kv := range ic.Env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			imagePath = v
+		}
 	}
+	// The image's PATH (e.g. /opt/java/openjdk/bin:...) unless the app's
+	// environment sets one.
+	fmt.Fprintf(&b, "[ \"$PATH\" = \"$fs_shell_path\" ] && PATH=%s\nexport PATH\nunset fs_shell_path\n", shellQuote(imagePath))
 	for _, kv := range ic.Env {
 		k, v, ok := strings.Cut(kv, "=")
-		if !ok {
+		if !ok || k == "PATH" {
 			continue
 		}
 		// Runtime values from the kernel command line win over image defaults.
@@ -720,15 +729,6 @@ exit "$fs_status"
 func isLink(p string) bool {
 	fi, err := os.Lstat(p)
 	return err == nil && fi.Mode()&os.ModeSymlink != 0
-}
-
-func hasEnv(env []string, k string) bool {
-	for _, e := range env {
-		if strings.HasPrefix(e, k+"=") {
-			return true
-		}
-	}
-	return false
 }
 
 func dirSize(dir string) (int64, error) {
