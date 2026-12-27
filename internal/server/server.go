@@ -535,6 +535,9 @@ func (s *Server) validate(a *store.App, settings store.Settings) error {
 	if a.Runtime.MemoryMB <= 0 {
 		a.Runtime.MemoryMB = map[store.AppKind]int{store.KindUnikernel: 64, store.KindMicroVM: 256}[a.Kind]
 	}
+	if a.Runtime.StopTimeoutSec < 0 || a.Runtime.StopTimeoutSec > 900 {
+		return errors.New("stop timeout must be at most 900 seconds")
+	}
 	sc := &a.Runtime.Scale
 	if sc.IdleMin < 0 || sc.IdleMin > 7*24*60 {
 		return errors.New("idle time must be between 1 minute and 7 days")

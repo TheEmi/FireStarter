@@ -582,6 +582,8 @@ function appForm(a, sources, apps = []) {
       <div class="field"><label>Memory (MiB)</label><input type="number" name="memory_mb" min="16" value="${r.memory_mb || ""}" placeholder="64 unikernel / 256 microVM"></div>
       <div class="field"><label>Restart policy</label><select name="restart">${opt("on-failure", r.restart || "on-failure", "On failure")}${opt("always", r.restart, "Always")}${opt("never", r.restart, "Never")}</select></div>
       <div class="field"><label>Health check path</label><input type="text" name="health_path" value="${esc(r.health_path)}" placeholder="/healthz (uses the proxy port)"></div>
+      <div class="field"><label>Stop timeout (seconds)</label><input type="number" name="stop_timeout_sec" min="0" max="900" value="${r.stop_timeout_sec || ""}" placeholder="30">
+        <div class="hint">How long a stop waits for the app to save and exit (it gets SIGTERM) before the VM is killed.</div></div>
     </div>
     <div class="row">
       <div class="field"><label>Application arguments</label><input type="text" name="args" value="${esc(r.args)}" placeholder="from Kraftfile cmd / image CMD"></div>
@@ -827,7 +829,7 @@ function bindAppForm(el, a, sources) {
         extra_flags: lines(v("extra_flags")), kernel_override: v("kernel_override"), no_cache: c("no_cache"),
       },
       runtime: {
-        vcpus: num("vcpus"), memory_mb: num("memory_mb"), restart: v("restart"), health_path: v("health_path"),
+        vcpus: num("vcpus"), memory_mb: num("memory_mb"), restart: v("restart"), health_path: v("health_path"), stop_timeout_sec: num("stop_timeout_sec"),
         env: null, args: v("args"), kernel_args: v("kernel_args"), boot_args: v("boot_args"),
         smt: c("smt"), track_dirty: c("track_dirty"), balloon: c("balloon"), zero_downtime: c("zero_downtime"),
         secrets: envVars(),

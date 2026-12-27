@@ -38,6 +38,7 @@ func main() {
 			"       firestarter [flags] setup-code      print the one-time code that the first setup needs\n"+
 			"       firestarter update [--check] [--yes] pull the recorded checkout, rebuild and restart (as root)\n"+
 			"       firestarter version                 print the version\n"+
+			"       firestarter [flags] import-volume APP VOLUME FOLDER|FILE.zip  fill a volume with files (app stopped)\n"+
 			"       firestarter COMMAND ...             client, see below\n\nserver flags:\n")
 		flag.PrintDefaults()
 		fmt.Fprintf(flag.CommandLine.Output(), "\n%s", cliUsage)
@@ -54,6 +55,9 @@ func main() {
 		return
 	case "update":
 		runUpdate(*dataDir, flag.Args()[1:])
+		return
+	case "import-volume":
+		importVolume(*dataDir, flag.Args()[1:])
 		return
 	case "version":
 		printVersion()

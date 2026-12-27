@@ -178,6 +178,18 @@ Each app can have up to *k* volumes (default 8, max 24): ext4 image files in `<d
 - **Deleting:** a volume can only be deleted while the app is stopped. Deleting the app deletes its volumes; volume folders of unknown apps are reported by the cleanup but never removed automatically.
 - **Not included:** snapshots, backups, or moving a volume between apps.
 
+
+**Filling a volume with existing files** (a game server folder, a database dump directory, …): stop the app, then on the host
+
+```sh
+sudo firestarter import-volume <app> <volume> /path/to/folder     # or a .zip
+```
+
+This builds the volume's ext4 image straight from the folder with `mkfs.ext4 -d`, without mounting anything, and replaces the volume's contents. A zip with a single top folder (what Windows' "Send to → Compressed folder" makes) has that folder's contents placed at the volume's root. Owners and permissions are kept from the files. It refuses while the app runs, and when the files don't fit (make the volume bigger first).
+
+### Stopping apps
+
+A stop is a clean shutdown: the app gets **SIGTERM** (like `docker stop`), FireStarter waits for it to exit, the guest flushes its disks and the VM ends. If the app is still running after the app's **Stop timeout** (Configuration → Runtime, default 30 s, at most 900 s), the VM is killed. Raise it for apps that need longer to save, such as game servers. This applies to microVMs deployed with this version; redeploy older ones to get it. Before, a stop was an immediate power-off.
 ## Scale to zero
 
 Turn it on per app under **Configuration → Runtime**. Settings:

@@ -91,7 +91,7 @@ func New(st *store.Store, dataDir string, nm *netmgr.Manager) *Manager {
 	m.snapshotVM, m.restoreVM, m.createTap = m.VMM.Snapshot, m.VMM.Restore, nm.CreateTap
 	m.pid = m.VMM.PID
 	m.startVM, m.killKey, m.rekey = m.VMM.Start, m.VMM.Kill, m.VMM.Rekey
-	m.stopKey = func(key string) error { return m.VMM.Stop(key, 8*time.Second) }
+	m.stopKey = func(key string) error { return m.VMM.Stop(key, m.stopTimeout(key)) }
 	return m
 }
 
@@ -541,13 +541,22 @@ func (m *Manager) Restart(appID string) error {
 }
 
 func (m *Manager) stopLocked(appID string) error {
-	err := m.VMM.Stop(appID, 8*time.Second)
+	err := m.VMM.Stop(appID, m.stopTimeout(appID))
 	m.Net.DeleteTap(m.liveTap(appID))
 	m.Store.UpdateApp(appID, func(a *store.App) { a.PID = 0 })
 	m.mu.Lock()
 	delete(m.health, appID)
 	m.mu.Unlock()
 	return err
+}
+
+// stopTimeout is how long a stop of the VM under key (an app id, or a
+// temporary key of a zero-downtime deploy) waits for a clean shutdown.
+func (m *Manager) stopTimeout(key string) time.Duration {
+	if a, err := m.Store.App(key); err == nil {
+		return a.Runtime.StopTimeout()
+	}
+	return store.DefaultStopTimeoutSec * time.Second
 }
 
 // vmSpec builds the VM description of the app's live deployment. It creates

@@ -33,6 +33,12 @@ func run(name string, args ...string) error {
 // CreateVolume makes a new ext4 image of sizeMB. With preallocate the blocks are
 // reserved on the host (fallocate), otherwise the file is sparse.
 func CreateVolume(path string, sizeMB int, label string, preallocate bool) error {
+	return CreateVolumeFrom(path, sizeMB, label, preallocate, "")
+}
+
+// CreateVolumeFrom is CreateVolume with the filesystem filled from srcDir
+// (mkfs.ext4 -d: no mount involved). Owners, modes and symlinks are kept.
+func CreateVolumeFrom(path string, sizeMB int, label string, preallocate bool, srcDir string) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("volume file %s already exists", path)
 	}
@@ -54,8 +60,15 @@ func CreateVolume(path string, sizeMB int, label string, preallocate bool) error
 		label = label[:16]
 	}
 	// lazy init keeps creation fast for large sparse images.
-	if err := run("mkfs.ext4", "-F", "-q", "-L", label, "-E", "lazy_itable_init=1,lazy_journal_init=1", path); err != nil {
+	args := []string{"-F", "-q", "-L", label, "-E", "lazy_itable_init=1,lazy_journal_init=1"}
+	if srcDir != "" {
+		args = append(args, "-d", srcDir)
+	}
+	if err := run("mkfs.ext4", append(args, path)...); err != nil {
 		os.Remove(path)
+		if srcDir != "" && strings.Contains(err.Error(), "Could not allocate block") {
+			return fmt.Errorf("the files don't fit in %d MiB: make the volume bigger", sizeMB)
+		}
 		return err
 	}
 	if preallocate {

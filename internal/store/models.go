@@ -243,9 +243,12 @@ type RuntimeConfig struct {
 	KernelArgs   string `json:"kernel_args"` // extra kernel command line
 	BootArgs     string `json:"boot_args"`   // full override of the kernel command line
 	Restart      string `json:"restart"`     // always / on-failure / never
-	HealthPath   string `json:"health_path"` // HTTP path probed on ProxyPort
-	SMT          bool   `json:"smt"`
-	TrackDirty   bool   `json:"track_dirty"`
+	// StopTimeoutSec is how long a stop waits for the app to exit by itself
+	// (it gets SIGTERM) before the VM is killed. 0 = DefaultStopTimeoutSec.
+	StopTimeoutSec int    `json:"stop_timeout_sec,omitempty"`
+	HealthPath     string `json:"health_path"` // HTTP path probed on ProxyPort
+	SMT            bool   `json:"smt"`
+	TrackDirty     bool   `json:"track_dirty"`
 	// Balloon adds a virtio-balloon with free page reporting (microVMs only):
 	// the guest kernel hands memory it frees back to the host, so the VM's
 	// host RSS and its suspend snapshot follow what the guest uses rather
@@ -277,6 +280,16 @@ func (c ScaleConfig) Idle() time.Duration {
 		return DefaultIdleMin * time.Minute
 	}
 	return time.Duration(c.IdleMin) * time.Minute
+}
+
+const DefaultStopTimeoutSec = 30
+
+// StopTimeout is how long a stop waits for the guest to shut down cleanly.
+func (r RuntimeConfig) StopTimeout() time.Duration {
+	if r.StopTimeoutSec <= 0 {
+		return DefaultStopTimeoutSec * time.Second
+	}
+	return time.Duration(r.StopTimeoutSec) * time.Second
 }
 
 func (c ScaleConfig) WakeTimeout() time.Duration {
