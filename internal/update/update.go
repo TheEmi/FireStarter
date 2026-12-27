@@ -283,6 +283,24 @@ func Run(ctx context.Context, c Config, dataDir string, out io.Writer) (err erro
 	return nil
 }
 
+// unitEnv passes what the update needs from the service's environment to the
+// transient unit, which otherwise starts with systemd's bare one.
+func unitEnv() []string {
+	home := os.Getenv("HOME")
+	if home == "" {
+		if u, err := user.Current(); err == nil {
+			home = u.HomeDir
+		}
+	}
+	out := []string{}
+	for k, v := range map[string]string{"HOME": home, "PATH": os.Getenv("PATH"), "LANG": os.Getenv("LANG")} {
+		if v != "" {
+			out = append(out, "--setenv="+k+"="+v)
+		}
+	}
+	return out
+}
+
 func short(h string) string {
 	if len(h) > 12 {
 		return h[:12]
@@ -303,8 +321,8 @@ func Start(dataDir string) error {
 	args := []string{self, "-data", dataDir, "update", "--yes", "--log", LogPath(dataDir)}
 	if sr, err := exec.LookPath("systemd-run"); err == nil && os.Geteuid() == 0 {
 		unit := "firestarter-update-" + strconv.FormatInt(time.Now().Unix(), 10)
-		out, err := exec.Command(sr, append([]string{"--unit", unit, "--collect", "--quiet",
-			"--property", "KillMode=process"}, args...)...).CombinedOutput()
+		out, err := exec.Command(sr, append(append([]string{"--unit", unit, "--collect", "--quiet",
+			"--property", "KillMode=process"}, unitEnv()...), args...)...).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("systemd-run: %v: %s", err, strings.TrimSpace(string(out)))
 		}

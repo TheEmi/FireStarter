@@ -103,6 +103,14 @@ latest_tag() {
 	echo "${url##*/}"
 }
 
+# Installed tool versions; "" if unknown. sed (not head) reads all input, so
+# the producer never dies of SIGPIPE under pipefail.
+fc_version() { "$BIN_DIR/firecracker" --version 2>/dev/null | sed -n 1p || true; }
+kraft_version() { # newer kraft has `kraft version`, older ones `--version`
+	{ "$BIN_DIR/kraft" version 2>/dev/null || "$BIN_DIR/kraft" --version 2>/dev/null || true; } |
+		grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sed -n 1p || true
+}
+
 verify_sha256() { # file expected
 	local got
 	got=$(sha256sum "$1" | cut -d' ' -f1)
@@ -289,12 +297,12 @@ info "tun module and IP forwarding enabled (persisted in /etc/modules-load.d and
 
 if [[ $UPDATE -eq 1 && -x "$BIN_DIR/firecracker" && -x "$BIN_DIR/jailer" ]]; then
 	step "Firecracker"
-	info "kept $("$BIN_DIR/firecracker" --version 2>/dev/null | head -1) (run install.sh without --update to upgrade)"
+	info "kept $(fc_version) (run install.sh without --update to upgrade)"
 else
 step "Installing Firecracker"
 [[ $FIRECRACKER_VERSION == latest ]] && FIRECRACKER_VERSION=$(latest_tag firecracker-microvm/firecracker)
 [[ $FIRECRACKER_VERSION == v* ]] || FIRECRACKER_VERSION="v$FIRECRACKER_VERSION"
-current=$("$BIN_DIR/firecracker" --version 2>/dev/null | head -1 || true)
+current=$(fc_version)
 if [[ "$current" == "Firecracker $FIRECRACKER_VERSION" ]]; then
 	info "already at $FIRECRACKER_VERSION"
 else
@@ -306,7 +314,7 @@ else
 	install -m 0755 "$TMP/release-$FIRECRACKER_VERSION-$ARCH/$fc" "$BIN_DIR/firecracker"
 	install -m 0755 "$TMP/release-$FIRECRACKER_VERSION-$ARCH/jailer-$FIRECRACKER_VERSION-$ARCH" "$BIN_DIR/jailer"
 	[[ -n "$current" ]] && info "upgraded from ${current#Firecracker } (suspended apps cold-boot once: snapshots are tied to the version)"
-	info "$("$BIN_DIR/firecracker" --version | head -1) → $BIN_DIR/firecracker"
+	info "$(fc_version) → $BIN_DIR/firecracker"
 fi
 fi
 
@@ -314,13 +322,13 @@ fi
 
 if [[ $UPDATE -eq 1 && -x "$BIN_DIR/kraft" ]]; then
 	step "KraftKit"
-	info "kept kraft $("$BIN_DIR/kraft" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+	info "kept kraft $(kraft_version)"
 else
 step "Installing KraftKit (kraft)"
 [[ $KRAFT_VERSION == latest ]] && KRAFT_VERSION=$(latest_tag unikraft/kraftkit)
 [[ $KRAFT_VERSION == v* ]] || KRAFT_VERSION="v$KRAFT_VERSION"
 kv=${KRAFT_VERSION#v}
-current=$("$BIN_DIR/kraft" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+current=$(kraft_version)
 if [[ "$current" == "$kv" ]]; then
 	info "already at $KRAFT_VERSION"
 else
@@ -383,8 +391,8 @@ LDFLAGS="-s -w -X main.version=$VERSION -X main.commit=$COMMIT"
 if [[ $UPDATE -eq 0 && -z "$BINARY" && -x "$REPO_DIR/bin/firestarter" && -x "$REPO_DIR/bin/firestarter-agent" ]]; then
 	BINARY="$REPO_DIR/bin/firestarter"
 	# A stale build would silently install old code.
-	if [[ -n "$(find "$REPO_DIR/cmd" "$REPO_DIR/internal" "$REPO_DIR/web" -newer "$BINARY" -type f 2>/dev/null | head -1)" ||
-		-n "$(find "$REPO_DIR/cmd" "$REPO_DIR/internal" -newer "$REPO_DIR/bin/firestarter-agent" -type f 2>/dev/null | head -1)" ]]; then
+	if [[ -n "$(find "$REPO_DIR/cmd" "$REPO_DIR/internal" "$REPO_DIR/web" -newer "$BINARY" -type f -print -quit 2>/dev/null || true)" ||
+		-n "$(find "$REPO_DIR/cmd" "$REPO_DIR/internal" -newer "$REPO_DIR/bin/firestarter-agent" -type f -print -quit 2>/dev/null || true)" ]]; then
 		info "bin/ is older than the sources; rebuilding"
 		BINARY=""
 	fi
@@ -405,9 +413,12 @@ if [[ -z "$BINARY" ]]; then
 		GO="$TMP/go/bin/go"
 	fi
 	info "building $VERSION with $("$GO" version | cut -d' ' -f3)"
-	(cd "$REPO_DIR" && CGO_ENABLED=0 GOCACHE="$TMP/gocache" GOMODCACHE="$TMP/gomod" GOTOOLCHAIN=auto GOFLAGS=-modcacherw \
+	# -buildvcs=false: the version comes from -ldflags. Go's own VCS stamping
+	# runs git, which refuses a checkout owned by another user when not under
+	# sudo (the dashboard's update runs in a systemd unit).
+	(cd "$REPO_DIR" && CGO_ENABLED=0 GOCACHE="$TMP/gocache" GOMODCACHE="$TMP/gomod" GOTOOLCHAIN=auto GOFLAGS="-modcacherw -buildvcs=false" \
 		"$GO" build -trimpath -ldflags "$LDFLAGS" -o "$TMP/firestarter" ./cmd/firestarter &&
-		CGO_ENABLED=0 GOCACHE="$TMP/gocache" GOMODCACHE="$TMP/gomod" GOTOOLCHAIN=auto GOFLAGS=-modcacherw \
+		CGO_ENABLED=0 GOCACHE="$TMP/gocache" GOMODCACHE="$TMP/gomod" GOTOOLCHAIN=auto GOFLAGS="-modcacherw -buildvcs=false" \
 			"$GO" build -trimpath -ldflags "-s -w" -o "$TMP/firestarter-agent" ./cmd/firestarter-agent)
 	BINARY="$TMP/firestarter"
 	AGENT="$TMP/firestarter-agent"
@@ -574,8 +585,8 @@ if [[ -n $code ]]; then
 	echo "  Setup code:   ${B}$code${N}  (the first visit asks for it; again: sudo firestarter -data $DATA_DIR setup-code)"
 fi
 echo "  Data:         $DATA_DIR"
-echo "  Firecracker:  $("$BIN_DIR/firecracker" --version 2>/dev/null | head -1)"
-echo "  kraft:        $("$BIN_DIR/kraft" --version 2>/dev/null | head -1)"
+echo "  Firecracker:  $(fc_version)"
+echo "  kraft:        $(kraft_version)"
 echo "  Kernel:       $(readlink "$DATA_DIR/kernels/vmlinux")"
 echo "  Docker:       $(docker --version 2>/dev/null || echo "not installed")"
 echo "  Logs:         journalctl -u firestarter -f"
