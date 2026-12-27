@@ -1,0 +1,31 @@
+# Traefik static configuration for FireStarter's "traefik" proxy mode.
+# Settings → Reverse proxy shows this file filled in with your token and
+# FireStarter address. Run Traefik on the same host as FireStarter (or in
+# Docker with network_mode: host) so it can reach the guest network.
+
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+
+certificatesResolvers:
+  letsencrypt:            # must match "Certificate resolver" in FireStarter
+    acme:
+      email: you@example.com
+      storage: /var/lib/traefik/acme.json
+      httpChallenge:
+        entryPoint: web
+
+providers:
+  http:
+    endpoint: "http://127.0.0.1:8080/api/traefik/config"
+    pollInterval: "5s"
+    headers:
+      Authorization: "Bearer <token from Settings → Reverse proxy>"
+  # Middlewares referenced by apps (e.g. auth@file) can live in a file provider:
+  # file:
+  #   filename: /etc/traefik/dynamic.yml
+
+# api:
+#   dashboard: true

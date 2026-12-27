@@ -1,0 +1,16 @@
+[Unit]
+Description=FireStarter - Firecracker microVM & unikernel PaaS
+After=network-online.target docker.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/firestarter -listen :8080 -data /var/lib/firestarter
+Restart=always
+RestartSec=3
+# VMs run in their own session and must survive restarts of firestarter itself.
+KillMode=process
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+
+[Install]
+WantedBy=multi-user.target
