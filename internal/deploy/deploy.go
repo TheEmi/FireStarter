@@ -777,7 +777,11 @@ func BootArgs(app store.App, d store.Deployment, ns store.NetworkSettings) (stri
 	default:
 		parts = append(parts, fmt.Sprintf("netdev.ip=%s/%d:%s:%s", app.Net.IP, p.Bits(), gw, dns[0]))
 		if d.Initrd != "" {
-			parts = append(parts, `vfs.fstab=[ "initrd0:/:extract::ramfs=1:" ]`)
+			// ramfs=2: a ramfs is mounted under the extracted initrd only if
+			// nothing is mounted yet (Unikraft checks its whole mount list, not
+			// just /). Kernels that mount their own root, such as kraft's base
+			// runtime, failed to boot with ramfs=1 (always mount one).
+			parts = append(parts, `vfs.fstab=[ "initrd0:/:extract::ramfs=2:" ]`)
 		}
 		if len(keys) > 0 {
 			vars := make([]string, 0, len(keys))

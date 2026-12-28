@@ -12,7 +12,7 @@ func TestBootArgsUnikernel(t *testing.T) {
 	a := store.App{Kind: store.KindUnikernel, Net: store.NetConfig{IP: "10.88.0.5"},
 		Runtime: store.RuntimeConfig{Env: map[string]string{"B": "2", "A": "1"}}}
 	got, _ := BootArgs(a, store.Deployment{Initrd: "/x/initrd", EntryArgs: "/server"}, ns)
-	for _, want := range []string{"netdev.ip=10.88.0.5/24:10.88.0.1:1.1.1.1", `vfs.fstab=[ "initrd0:/:extract::ramfs=1:" ]`, `env.vars=[ "A=1" "B=2" ]`} {
+	for _, want := range []string{"netdev.ip=10.88.0.5/24:10.88.0.1:1.1.1.1", `vfs.fstab=[ "initrd0:/:extract::ramfs=2:" ]`, `env.vars=[ "A=1" "B=2" ]`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %q", want, got)
 		}
