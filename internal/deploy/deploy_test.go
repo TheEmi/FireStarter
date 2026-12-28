@@ -1,9 +1,11 @@
 package deploy
 
 import (
+	"net"
 	"strings"
 	"testing"
 
+	"firestarter/internal/netmgr"
 	"firestarter/internal/store"
 )
 
@@ -41,5 +43,23 @@ func TestBootArgsOverride(t *testing.T) {
 	got, _ := BootArgs(a, store.Deployment{}, ns)
 	if got != "ip=10.88.0.9/24 gw=10.88.0.1 dns=10.88.0.1" {
 		t.Fatal(got)
+	}
+}
+
+// The DHCP server hands each VM its app's address, for both zero-downtime slots.
+func TestDHCPLease(t *testing.T) {
+	m := testManager(t)
+	m.Store.PutApp(store.App{ID: "a1", Name: "Queue Order", Net: store.NetConfig{IP: "10.88.0.4", AltIP: "10.88.0.5"}})
+	m.Store.PutApp(store.App{ID: "a2", Name: "other", Net: store.NetConfig{IP: "10.88.0.6"}})
+	for ip, want := range map[string]string{"10.88.0.4": "queue-order", "10.88.0.5": "queue-order", "10.88.0.6": "other"} {
+		mac, _ := net.ParseMAC(netmgr.MACFor(ip))
+		l, ok := m.DHCPLease(mac)
+		if !ok || l.IP.String() != ip || l.Hostname != want {
+			t.Errorf("%s: %+v %v", ip, l, ok)
+		}
+	}
+	unknown, _ := net.ParseMAC(netmgr.MACFor("10.88.0.9"))
+	if _, ok := m.DHCPLease(unknown); ok {
+		t.Error("leased an address no app has")
 	}
 }

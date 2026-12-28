@@ -102,6 +102,7 @@ func main() {
 
 	nm := netmgr.New()
 	dm := deploy.New(st, *dataDir, nm)
+	dm.DHCP = &netmgr.DHCPServer{Lookup: dm.DHCPLease, Network: func() store.NetworkSettings { return st.Settings().Network }}
 	host, _ := os.Hostname()
 	nt := notify.New(st.Settings, host)
 	nt.AppConfig = func(id string) *store.NotifySettings {

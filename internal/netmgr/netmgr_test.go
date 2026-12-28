@@ -135,6 +135,7 @@ func TestVMsOnlyReachAllowedHostPorts(t *testing.T) {
 		`iifname "fsbr0" ct state established,related accept`,
 		`iifname "fsbr0" tcp dport { 80, 443, 9000 } accept`,
 		`iifname "fsbr0" meta l4proto { tcp, udp } th dport 53 accept`,
+		`iifname "fsbr0" udp sport 68 udp dport 67 accept`,
 		`iifname "fsbr0" counter drop`,
 	} {
 		if !strings.Contains(r, want) {

@@ -256,6 +256,7 @@ func writeHostFilter(b *strings.Builder, ns store.NetworkSettings, gw netip.Addr
 	b.WriteString("  chain vm_to_host {\n    type filter hook input priority filter; policy accept;\n")
 	b.WriteString("    " + br + "ct state established,related accept\n")
 	b.WriteString("    " + br + "icmp type { echo-request, destination-unreachable, time-exceeded } accept\n")
+	b.WriteString("    " + br + "udp sport 68 udp dport 67 accept comment \"FireStarter's DHCP for unikernels\"\n")
 	for _, d := range ns.DNS {
 		if d == gw.String() {
 			b.WriteString("    " + br + "meta l4proto { tcp, udp } th dport 53 accept\n")

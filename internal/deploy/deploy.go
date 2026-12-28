@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +33,9 @@ type Manager struct {
 	Net     *netmgr.Manager
 	VMM     *vmm.Manager
 	Notify  *notify.Notifier // optional
+	// DHCP gives unikernels whose kernel ignores netdev.ip their address
+	// (optional; see netmgr.DHCPServer).
+	DHCP *netmgr.DHCPServer
 
 	buildSem chan struct{}
 	gate     sync.RWMutex // builds hold it shared; cache pruning takes it exclusively
@@ -224,7 +229,32 @@ func (m *Manager) ApplyRules() error {
 	}
 	m.syncListeners(apps)
 	st := m.Store.Settings()
+	if m.DHCP != nil {
+		m.DHCP.Ensure(st.Network.Bridge) // logs its own failure; VMs with netdev.ip do not need it
+	}
 	return m.Net.ApplyRules(netmgr.WithProxyPorts(st.Network, st.Proxy), apps)
+}
+
+// DHCPLease answers the DHCP server: the address FireStarter assigned to the
+// VM with this MAC (either slot of a zero-downtime app).
+func (m *Manager) DHCPLease(mac net.HardwareAddr) (netmgr.DHCPLease, bool) {
+	apps, err := m.Store.Apps()
+	if err != nil {
+		return netmgr.DHCPLease{}, false
+	}
+	for _, a := range apps {
+		for _, ip := range []string{a.Net.IP, a.Net.AltIP} {
+			if ip == "" || !strings.EqualFold(netmgr.MACFor(ip), mac.String()) {
+				continue
+			}
+			addr, err := netip.ParseAddr(ip)
+			if err != nil {
+				return netmgr.DHCPLease{}, false
+			}
+			return netmgr.DHCPLease{IP: addr, Hostname: hostname(a.Name)}, true
+		}
+	}
+	return netmgr.DHCPLease{}, false
 }
 
 // ---------------- deployments ----------------
